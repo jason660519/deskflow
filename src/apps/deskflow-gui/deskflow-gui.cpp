@@ -26,6 +26,7 @@
 
 #if defined(Q_OS_MACOS)
 #include <Carbon/Carbon.h>
+#include <QTimer>
 #include <cstdlib>
 #endif
 
@@ -175,6 +176,36 @@ bool checkMacAssistiveDevices()
 
   bool result = AXIsProcessTrustedWithOptions(options);
   CFRelease(options);
-  return result;
+  if (result) {
+    return true;
+  }
+
+  QMessageBox msgBox;
+  msgBox.setIcon(QMessageBox::Warning);
+  msgBox.setWindowTitle(kAppName);
+  msgBox.setText(QObject::tr("%1 requires Accessibility permission to control this Mac.").arg(kAppName));
+  msgBox.setInformativeText(
+    QObject::tr(
+      "Please grant access in System Settings > Privacy & Security.\n\n"
+      "If %1 is already enabled in the list, remove it using the '-' button and add it again "
+      "(macOS may keep a stale entry after updates).\n\n"
+      "This dialog will close automatically once permission is granted."
+    )
+      .arg(kAppName)
+  );
+  msgBox.setStandardButtons(QMessageBox::Cancel);
+
+  QTimer pollTimer(&msgBox);
+  pollTimer.setInterval(1000);
+  QObject::connect(&pollTimer, &QTimer::timeout, &msgBox, [&msgBox]() {
+    if (AXIsProcessTrusted()) {
+      msgBox.accept();
+    }
+  });
+  pollTimer.start();
+
+  msgBox.exec();
+  pollTimer.stop();
+  return AXIsProcessTrusted();
 }
 #endif
